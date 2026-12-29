@@ -1,0 +1,108 @@
+name: Package and test Mac installer
+run-name: Mac installer from build ${{ inputs.run_id }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: Successful Mac tester workflow run ID from main
+        type: string
+        required: true
+
+permissions:
+  contents: read
+  actions: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  package:
+    if: github.ref == 'refs/heads/main'
+    runs-on: macos-15
+    timeout-minutes: 10
+    outputs:
+      artifact: ${{ steps.upload.outputs.artifact-id }}
+      filename: ${{ steps.package.outputs.filename }}
+      digest: ${{ steps.package.outputs.digest }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Retrieve the tested VST3 from this repository
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ inputs.run_id }}
+        run: |
+          set -euo pipefail
+          [[ "$RUN_ID" =~ ^[0-9]+$ ]]
+          run=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID")
+          jq -e '.path == ".github/workflows/macos-tester.yml" and
+            .head_branch == "main" and .conclusion == "success"' <<< "$run"
+          echo "VST3 source $(jq -er '.head_sha' <<< "$run")" >> "$GITHUB_STEP_SUMMARY"
+          gh run download "$RUN_ID" -n universal-vst3 -D dist
+      - name: Build installer and compare its contents with the signed bundle
+        id: package
+        run: |
+          set -euo pipefail
+          bash scripts/build-macos-pkg.sh
+          files=(dist/*.pkg)
+          test "${#files[@]}" = 1
+          echo "filename=$(basename "${files[0]}")" >> "$GITHUB_OUTPUT"
+          echo "digest=$(shasum -a 256 "${files[0]}" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+          shasum -a 256 "${files[0]}" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v7
+        id: upload
+        with:
+          name: ${{ steps.package.outputs.filename }}
+          path: dist/*.pkg
+          archive: false
+          if-no-files-found: error
+          retention-days: 14
+
+  install:
+    needs: package
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-15-intel
+            arch: x86_64
+          - runner: macos-26
+            arch: arm64
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 12
+    env:
+      PKG: ${{ needs.package.outputs.filename }}
+      BUNDLE: /Library/Audio/Plug-Ins/VST3/Track Analyzer.vst3
+    steps:
+      - name: Verify installer download
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ARTIFACT: ${{ needs.package.outputs.artifact }}
+          DIGEST: ${{ needs.package.outputs.digest }}
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$ARTIFACT/zip" > "$PKG"
+          echo "$DIGEST  $PKG" | shasum -a 256 -c -
+      - name: Check a clean install and reinstall on the hosted Mac
+        run: |
+          set -euo pipefail
+          sw_vers
+          test "$(uname -m)" = "${{ matrix.arch }}"
+          test ! -e "$BUNDLE"
+          pkgutil --expand-full "$PKG" "$RUNNER_TEMP/expanded"
+          for attempt in 1 2; do
+            sudo /usr/sbin/installer -pkg "$PKG" -target /
+            pkgutil --pkg-info audio.trackanalyzer.plugin.pkg.vst3
+            diff -r "$RUNNER_TEMP/expanded/VST3.pkg/Payload/Track Analyzer.vst3" "$BUNDLE"
+            codesign --verify --strict --all-architectures --verbose=2 "$BUNDLE"
+          done
+      - name: Validate the installed effect in pluginval
+        run: |
+          set -euo pipefail
+          curl -fsSL --retry 3 https://github.com/Tracktion/pluginval/releases/download/v1.0.4/pluginval_macOS.zip -o pluginval.zip
+          echo "3c4c533bda0c5059eea3ddaea752d757ee2025041f0f47e6bcb0e87f6082b29f  pluginval.zip" | shasum -a 256 -c -
+          ditto -x -k pluginval.zip .
+          arch -${{ matrix.arch }} pluginval.app/Contents/MacOS/pluginval --strictness-level 5 --validate "$BUNDLE"

@@ -1,0 +1,48 @@
+name: Build Mac tester VST3
+
+on: workflow_dispatch
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 40
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Configure universal Release build
+        run: |
+          cmake -S . -B build/macos -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            '-DCMAKE_OSX_ARCHITECTURES=arm64;x86_64' \
+            -DCMAKE_OSX_DEPLOYMENT_TARGET=10.15 \
+            -DTRACK_ANALYZER_BUILD_STANDALONE=OFF \
+            -DTRACK_ANALYZER_BUILD_TESTS=ON
+      - name: Build effect and tests
+        run: cmake --build build/macos --parallel 3 --target TrackAnalyzer_VST3 TrackAnalyzerTests
+      - name: Run analyzer tests on both architectures
+        run: |
+          set -euo pipefail
+          ctest --test-dir build/macos -C Release --output-on-failure
+          arch -x86_64 build/macos/TrackAnalyzerTests_artefacts/Release/TrackAnalyzerTests
+      - name: Sign and check the universal tester archive
+        run: |
+          set -euo pipefail
+          bash scripts/package-macos.sh
+          ditto -x -k dist/*.zip "$RUNNER_TEMP/tester"
+          bundle="$RUNNER_TEMP/tester/Track Analyzer.vst3"
+          codesign --verify --strict --verbose=2 "$bundle"
+          lipo "$bundle/Contents/MacOS/Track Analyzer" -verify_arch arm64 x86_64
+          shasum -a 256 dist/*.zip
+      - uses: actions/upload-artifact@v7
+        with:
+          name: universal-vst3
+          path: dist/*.zip
+          if-no-files-found: error
+          retention-days: 14

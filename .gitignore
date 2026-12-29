@@ -1,0 +1,9 @@
+/build*/
+/dist/
+/.cache/
+/.idea/
+/.vscode/settings.json
+.DS_Store
+*.user
+*.suo
+*.VC.db

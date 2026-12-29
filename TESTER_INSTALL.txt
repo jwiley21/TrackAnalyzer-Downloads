@@ -1,0 +1,25 @@
+TRACK ANALYZER 0.1.0 FOR MAC
+
+Track Analyzer is a VST3 audio effect. Open it inside Ableton Live or another
+VST3 host. The universal installer works on Intel and Apple silicon Macs.
+
+1. Quit your audio apps. If you previously copied Track Analyzer.vst3 into
+   your personal VST3 folder, move that copy outside the folder first.
+2. Double-click the .pkg and follow the prompts. It installs one effect for
+   all users in /Library/Audio/Plug-Ins/VST3/ and needs admin approval.
+3. Reopen Live. Search for Track Analyzer under Plug-ins and drag it onto
+   an audio track. If missing, go to Settings > Plug-Ins, enable Use VST3
+   Plug-In System Folders, then click Rescan.
+4. Drop a song into the plug-in window and click Analyze Track. The effect
+   passes the audio on your Live track through unchanged.
+
+This private test installer is unsigned. The plug-in is ad-hoc signed.
+Neither is Apple notarized. If macOS cannot verify the developer, only
+proceed if you trust the source and have verified the file. See Apple's
+instructions for System Settings > Privacy & Security > Open Anyway at
+https://support.apple.com/en-us/102445
+Stop if macOS reports malware or a damaged file.
+
+If you received a manual ZIP instead, skip the installer. Unzip the file,
+then copy the entire Track Analyzer.vst3 bundle to
+~/Library/Audio/Plug-Ins/VST3/ and follow steps 3 and 4. Keep only one copy.

@@ -1,5 +1,7 @@
 # Track Analyzer for Mac
 
+[**Download Track Analyzer 0.1.0 for Mac (.pkg, 4.7 MB)**](https://github.com/jwiley21/TrackAnalyzer-Downloads/releases/download/v0.1.0/TrackAnalyzer-v0.1.0-macOS-Universal.pkg)
+
 This test build includes one VST3 audio effect for Intel and Apple silicon Macs. You'll need Ableton Live or another host that supports VST3 effects. The plug-in analyzes imported audio locally and leaves the audio playing on your track unchanged.
 
 ## Install in Ableton Live
@@ -22,3 +24,28 @@ SHA-256 for the installer
 ```text
 d81f76c0cf76257589a7b794fcdc34f589c4c0f1c588cc65346b128d97c69f17
 ```
+
+## Source and license
+
+[Track Analyzer source for this release](https://github.com/jwiley21/TrackAnalyzer-Downloads/tree/v0.1.0) · [JUCE 8.0.15 source](https://github.com/jwiley21/TrackAnalyzer-Downloads/releases/download/v0.1.0/JUCE-8.0.15.tar.gz)
+
+The combined VST3 is distributed under the [GNU Affero General Public License v3](https://github.com/jwiley21/TrackAnalyzer-Downloads/blob/v0.1.0/COPYING), without warranty. Track Analyzer's own source is also available under the [MIT license](https://github.com/jwiley21/TrackAnalyzer-Downloads/blob/v0.1.0/LICENSE). See the [third-party notices](https://github.com/jwiley21/TrackAnalyzer-Downloads/blob/v0.1.0/LICENSE_NOTICES.md) and JUCE source for additional notices.
+
+### Build on a Mac
+
+Install Xcode or the Xcode Command Line Tools, CMake 3.22 or newer, Ninja, Python 3 and Git. From the source directory run the following commands. CMake fetches JUCE 8.0.15. To use the release archive instead, extract it first and add `-DFETCHCONTENT_SOURCE_DIR_JUCE=/absolute/path/to/extracted/JUCE` to the configure command.
+
+```bash
+cmake -S . -B build/macos -G Ninja \
+  -DCMAKE_BUILD_TYPE=Release \
+  '-DCMAKE_OSX_ARCHITECTURES=arm64;x86_64' \
+  -DCMAKE_OSX_DEPLOYMENT_TARGET=10.15 \
+  -DTRACK_ANALYZER_BUILD_STANDALONE=OFF \
+  -DTRACK_ANALYZER_BUILD_TESTS=ON
+cmake --build build/macos --parallel 3 --target TrackAnalyzer_VST3 TrackAnalyzerTests
+ctest --test-dir build/macos -C Release --output-on-failure
+bash scripts/package-macos.sh
+bash scripts/build-macos-pkg.sh
+```
+
+The installer is written to `dist/`. The workflows in `.github/workflows/` include the additional architecture and installation checks.
